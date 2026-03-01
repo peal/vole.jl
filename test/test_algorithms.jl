@@ -8,16 +8,18 @@
     A4 = GAP.Globals.AlternatingGroup(4)
 
     # Set stabilizer orders
+    # Stab({1,2}) in S4 = Sym({1,2}) x Sym({3,4}) = 2*2 = 4
+    # Stab({1,2,3}) in S5 = Sym({1,2,3}) x Sym({4,5}) = 6*2 = 12
     for (set, expected_order, n) in [
-        ([1,2],   12, 4),   # Sym([1,2]) x Sym([3,4]) in S4
-        ([1,2,3], 12, 5),   # Sym([1,2,3]) x Sym([4,5]) in S5
+        ([1,2],   4,  4),   # Sym([1,2]) x Sym([3,4]) in S4 = 2*2 = 4
+        ([1,2,3], 12, 5),   # Sym([1,2,3]) x Sym([4,5]) in S5 = 6*2 = 12
         ([],      24, 4),   # Sym([1..4]) (no constraint)
     ]
         G = VoleFind.group(
             VoleRefiner.in_symmetric_group(n),
             isempty(set) ? VoleRefiner.in_symmetric_group(n) :
                 VoleRefiner.set_stab(set))
-        @test GAP.Globals.Order(G) == expected_order broken=isempty(set)
+        @test GAP.Globals.Order(G) == expected_order
     end
 
     @test GAP.Globals.Order(VoleFind.group(
@@ -66,7 +68,7 @@
     # Actually: fixes {{1,2},{3,4}}: can swap 1↔2, 3↔4, or swap the pairs.
     # = (Z/2 x Z/2) ⋊ Z/2 = D4 of order 8
 
-    # Subgroup intersection via VoleFind.group
+    # Subgroup intersection: requires GapGroupRefiner to be implemented (currently stubbed)
     G1 = GAP.Globals.Group(GAP.GapObj([
         GAP.Globals.PermList(GAP.GapObj([2,1,3,4,5])),
         GAP.Globals.PermList(GAP.GapObj([1,2,3,5,4])),
@@ -78,7 +80,7 @@
     @test Bool(GAP.Globals.IsSubgroup(G1, inter))
     @test Bool(GAP.Globals.IsSubgroup(G2, inter))
 
-    # Correctness: result of group equals GAP's Intersection
+    # Correctness: result equals GAP's Intersection
     gap_inter = GAP.Globals.Intersection(G1, G2)
     @test GAP.Globals.Order(inter) == GAP.Globals.Order(gap_inter)
 end

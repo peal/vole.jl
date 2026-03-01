@@ -2,7 +2,6 @@
 # Ported from tst/basic.tst
 
 @testset "Basic" begin
-    # Set up
     S5 = GAP.Globals.SymmetricGroup(5)
     A5 = GAP.Globals.AlternatingGroup(5)
     A4 = GAP.Globals.AlternatingGroup(4)
@@ -16,7 +15,7 @@
     @test GAP.Globals.Order(VoleFind.group(VoleRefiner.in_symmetric_group([2,4,8,6]))) ==
           GAP.Globals.Order(GAP.Globals.SymmetricGroup(GAP.GapObj([2,4,6,8])))
 
-    @test GAP.Globals.IsTrivial(VoleFind.group(VoleRefiner.in_symmetric_group(Int[])))
+    @test Bool(GAP.Globals.IsTrivial(VoleFind.group(VoleRefiner.in_symmetric_group(Int[]))))
 
     # --- IsEven / IsOdd ---
     @test GAP.Globals.Order(VoleFind.group(Constraint.is_even(), 6)) ==
@@ -42,8 +41,8 @@
     @test Bool(GAP.Globals.OnDigraphs(D, p2) == D)
 
     # --- LargestMovedPoint constraint ---
-    @test GAP.Globals.IsTrivial(VoleFind.group(Constraint.largest_moved_point(0)))
-    @test GAP.Globals.IsTrivial(VoleFind.group(Constraint.largest_moved_point(1)))
+    @test Bool(GAP.Globals.IsTrivial(VoleFind.group(Constraint.largest_moved_point(0))))
+    @test Bool(GAP.Globals.IsTrivial(VoleFind.group(Constraint.largest_moved_point(1))))
 
     # --- Tuple transport ---
     p3 = VoleFind.representative(Constraint.transport([2,3,4,5], [1,3,5,4], :on_tuples);
