@@ -1,8 +1,8 @@
 # Constraint.jl — Julia constraint constructors for Vole.
 # Each function returns a Julia AbstractConstraint struct (not a GAP object).
 #
-# Actions are specified as Julia symbols:
-#   :on_points, :on_sets, :on_tuples, :on_sets_sets, :on_sets_tuples, :on_digraphs
+# Actions are specified using the singleton constants:
+#   on_points, on_sets, on_tuples, on_sets_sets, on_sets_tuples, on_digraphs
 
 """
     Constraint
@@ -17,30 +17,33 @@ using ..Vole: StabilizeConstraint, TransportConstraint,
               MovedPointsConstraint, LargestMovedPointConstraint,
               IsEvenConstraint, IsOddConstraint, NoneConstraint,
               BTKitInCosetRefiner, GBConInCosetRefiner,
-              RefinerConstraint
+              RefinerConstraint,
+              AbstractAction, OnPoints,
+              on_points
 
 """
-    stabilize(obj, action=:on_points) → AbstractConstraint
+    stabilize(obj, action=on_points) → AbstractConstraint
 
 Constraint that `obj^g = obj` under `action`.
 """
-stabilize(obj, action::Symbol = :on_points) = StabilizeConstraint(obj, action)
-stabilise = stabilize
+stabilize(obj, action::AbstractAction = on_points) = StabilizeConstraint(obj, action)
 
 """
-    transport(source, target, action=:on_points) → AbstractConstraint
+    transport(source, target, action=on_points) → AbstractConstraint
 
 Constraint that `source^g = target` under `action`.
 """
-transport(source, target, action::Symbol = :on_points) =
+transport(source, target, action::AbstractAction = on_points) =
     TransportConstraint(source, target, action)
 
 """
     in_group(G) → AbstractConstraint
 
 Constraint that `g ∈ G` (a permutation group).
+Uses the GBCon (orbital graph) strategy for strongest refinement.
+Use `in_group_btkit` for the simpler orbit-only strategy.
 """
-in_group(G) = InGroupConstraint(G)
+in_group(G) = RefinerConstraint(GBConInCosetRefiner(G))
 
 """
     in_coset(C) → AbstractConstraint
@@ -55,7 +58,6 @@ in_coset(C) = InCosetConstraint(C)
 Constraint that `g` normalizes the group `H`.
 """
 normalize(H) = NormalizeConstraint(H)
-normalise = normalize
 
 """
     centralize(x) → AbstractConstraint
@@ -63,7 +65,6 @@ normalise = normalize
 Constraint that `g` centralizes `x` (a permutation or group).
 """
 centralize(x) = CentralizeConstraint(x)
-centralise = centralize
 
 """
     moved_points(pts) → AbstractConstraint
@@ -113,7 +114,6 @@ StabTree-based in-group constraint using orbit partitioning only.
 Port of `BTKit_Refiner.InGroupSimple` from BacktrackKit.
 """
 in_group_btkit(G) = RefinerConstraint(BTKitInCosetRefiner(G))
-InGroupBTKit = in_group_btkit
 
 """
     in_coset_btkit(G, perm) → AbstractConstraint
@@ -122,7 +122,6 @@ StabTree-based in-coset constraint using orbit partitioning only.
 Port of `BTKit_Refiner.InCosetSimple` from BacktrackKit.
 """
 in_coset_btkit(G, perm) = RefinerConstraint(BTKitInCosetRefiner(G, perm))
-InCosetBTKit = in_coset_btkit
 
 """
     in_group_gbcon(G) → AbstractConstraint
@@ -131,7 +130,6 @@ StabTree-based in-group constraint using orbit partitioning and orbital graphs.
 Port of `GB_Con.InGroupSimple` from GraphBacktracking.
 """
 in_group_gbcon(G) = RefinerConstraint(GBConInCosetRefiner(G))
-InGroupGBCon = in_group_gbcon
 
 """
     in_coset_gbcon(G, perm) → AbstractConstraint
@@ -140,6 +138,5 @@ StabTree-based in-coset constraint using orbit partitioning and orbital graphs.
 Port of `GB_Con.InCosetSimple` from GraphBacktracking.
 """
 in_coset_gbcon(G, perm) = RefinerConstraint(GBConInCosetRefiner(G, perm))
-InCosetGBCon = in_coset_gbcon
 
 end # module Constraint

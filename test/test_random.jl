@@ -39,6 +39,7 @@ const _NR_PRIMITIVE = Dict(
 
 # ─── Random data generators ───────────────────────────────────────────────────
 
+
 """
 Random permutation group on degree n ∈ [2..max_deg], drawn from the named
 transitive-group (4-in-5) or primitive-group (1-in-5) database.
@@ -91,7 +92,7 @@ _domain(items...)               = max(2, maximum(_maxpt(x) for x in items))
         s    = _rand_set()
         n    = _domain(s)
         Sn   = GAP.Globals.SymmetricGroup(n)
-        vole = VoleFind.group(Constraint.stabilize(s, :on_sets))
+        vole = find_group(stabilize(s, on_sets))
         gap  = GAP.Globals.Stabilizer(Sn, GAP.GapObj(s), GAP.Globals.OnSets)
         @test Bool(vole == gap)
     end
@@ -102,7 +103,7 @@ end
         s    = _rand_set()
         n    = _domain(s)
         Sn   = GAP.Globals.SymmetricGroup(n)
-        vole = VoleFind.group(Constraint.stabilize(s, :on_tuples))
+        vole = find_group(stabilize(s, on_tuples))
         gap  = GAP.Globals.Stabilizer(Sn, GAP.GapObj(s), GAP.Globals.OnTuples)
         @test Bool(vole == gap)
     end
@@ -114,7 +115,7 @@ end
         isempty(ss) && continue  # GAP.Stabilizer can't handle empty set-of-sets
         n    = _domain(ss)
         Sn   = GAP.Globals.SymmetricGroup(n)
-        vole = VoleFind.group(Constraint.stabilize(ss, :on_sets_sets))
+        vole = find_group(stabilize(ss, on_sets_sets))
         gap  = GAP.Globals.Stabilizer(Sn, GAP.GapObj(ss, true), GAP.Globals.OnSetsSets)
         @test Bool(vole == gap)
     end
@@ -126,7 +127,7 @@ end
         isempty(st) && continue  # GAP.Stabilizer can't handle empty set-of-tuples
         n    = _domain(st)
         Sn   = GAP.Globals.SymmetricGroup(n)
-        vole = VoleFind.group(Constraint.stabilize(st, :on_sets_tuples))
+        vole = find_group(stabilize(st, on_sets_tuples))
         gap  = GAP.Globals.Stabilizer(Sn, GAP.GapObj(st, true), GAP.Globals.OnSetsTuples)
         @test Bool(vole == gap)
     end
@@ -141,7 +142,7 @@ end
         n  = _domain(ss...)
         Sn = GAP.Globals.SymmetricGroup(n)
 
-        vole = VoleFind.group([Constraint.stabilize(s, :on_sets_sets) for s in ss]...)
+        vole = find_group([stabilize(s, on_sets_sets) for s in ss]...)
         gap  = foldl(ss; init = Sn) do G_acc, s
             GAP.Globals.Stabilizer(G_acc, GAP.GapObj(s, true), GAP.Globals.OnSetsSets)
         end
@@ -155,7 +156,7 @@ end
     for _ in 1:N_TRIALS
         G    = _rand_group()
         H    = _rand_group()
-        vole = VoleFind.group(Constraint.in_group_gbcon(G), Constraint.in_group_gbcon(H))
+        vole = find_group(in_group(G), in_group(H))
         gap  = GAP.Globals.Intersection(G, H)
         @test Bool(vole == gap)
     end
@@ -175,9 +176,9 @@ end
         s2_gap  = GAP.Globals.OnSetsTuples(s_gap, p)
         s2      = [Vector{Int}(GAP.gap_to_julia(s2_gap[i])) for i in 1:length(s2_gap)]
 
-        res = VoleFind.representative(
-            Constraint.transport(s, s2, :on_sets_tuples),
-            Constraint.in_group_btkit(G))
+        res = find_representative(
+            transport(s, s2, on_sets_tuples),
+            in_group_btkit(G))
 
         @test !isnothing(res)
         if !isnothing(res)
@@ -204,8 +205,8 @@ end
         s2_gap = GAP.Globals.OnSets(GAP.GapObj(s), p)
         s2     = sort(collect(Int, GAP.gap_to_julia(s2_gap)))
 
-        c1 = canonical_perm(G, s;  action = :on_sets)
-        c2 = canonical_perm(G, s2; action = :on_sets)
+        c1 = canonical_perm(G, s,  on_sets)
+        c2 = canonical_perm(G, s2, on_sets)
 
         @test Bool(c1 in G)
         @test Bool(c2 in G)
@@ -226,8 +227,8 @@ end
         ss2    = sort([sort(collect(Int, GAP.gap_to_julia(ss2_gap[i])))
                        for i in 1:length(ss2_gap)])
 
-        c1 = canonical_perm(G, ss;  action = :on_sets_sets)
-        c2 = canonical_perm(G, ss2; action = :on_sets_sets)
+        c1 = canonical_perm(G, ss,  on_sets_sets)
+        c2 = canonical_perm(G, ss2, on_sets_sets)
 
         @test Bool(c1 in G)
         @test Bool(c2 in G)

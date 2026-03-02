@@ -13,11 +13,11 @@ using Vole, GAP
 
 S = [2, 3, 4]
 
-# Find the stabilizer of S in Sym(5) under OnSets
-VoleFind.group(Constraint.stabilize(S, :on_sets))
+# Find the stabilizer of S in Sym(5) under on_sets
+find_group(stabilize(S, on_sets))
 
 # Find a permutation mapping [1,2] to [3,4]
-VoleFind.representative(Constraint.transport([1,2], [3,4], :on_sets))
+find_representative(transport([1,2], [3,4], on_sets))
 ```
 """
 module VoleFind
@@ -88,10 +88,6 @@ function representative(args...; points::Int = 0)
     vole_representative(constraints...; n=n)
 end
 
-const rep           = representative
-const Representative = representative
-const Rep           = representative
-
 # ─── VoleFind.group ───────────────────────────────────────────────────────────
 
 """
@@ -104,8 +100,6 @@ function group(args...; points::Int = 0)
     constraints, n = _extract(args, points)
     vole_group(constraints...; n=n)
 end
-
-const Group = group
 
 # ─── VoleFind.coset ───────────────────────────────────────────────────────────
 
@@ -120,8 +114,6 @@ function coset(args...; points::Int = 0)
     constraints, n = _extract(args, points)
     vole_coset(constraints...; n=n)
 end
-
-const Coset = coset
 
 # ─── VoleFind.canonical ───────────────────────────────────────────────────────
 
@@ -139,8 +131,6 @@ function canonical(G, args...; points::Int = 0)
     vole_canonical(first_c, rest_constraints...; n=n)
 end
 
-const Canonical = canonical
-
 """
     canonical_perm(G, args...; points=0) → GAP permutation
 
@@ -149,7 +139,5 @@ Return just the canonical permutation from `canonical`.
 function canonical_perm(G, args...; points::Int = 0)
     canonical(G, args...; points=points).canonical
 end
-
-const CanonicalPerm = canonical_perm
 
 end # module VoleFind

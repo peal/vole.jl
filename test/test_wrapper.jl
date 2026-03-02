@@ -8,16 +8,15 @@
     S4 = GAP.Globals.SymmetricGroup(4)
 
     # --- intersect ---
-    @test_throws ErrorException Vole.Intersect()
-    @test_throws ErrorException Vole.Intersect(nothing)
-
-    @test GAP.Globals.Order(Vole.Intersect(S5)) == 120
+    @test GAP.Globals.Order(intersect(S5)) == 120
+    @test GAP.Globals.Order(intersect(S5, A5)) == 60
+    @test GAP.Globals.Order(intersect(S5, S5)) == 120
 
     # --- stabilizer ---
     @test_throws ErrorException stabilizer(nothing, 1)
 
     D5 = GAP.Globals.CycleDigraph(5)
-    stab = stabilizer(S5, D5; action=:on_digraphs)
+    stab = stabilizer(S5, D5, on_digraphs)
     @test GAP.Globals.Order(stab) == 5
 
     # --- normalizer ---
@@ -51,6 +50,22 @@
     p2 = canonical_perm(GAP.Globals.Group(GAP.Globals.One(S4)), 1)
     @test Bool(GAP.Globals.IsPerm(p2))
 
+    # --- canonical_form ---
+    s = GAP.GapObj([2, 4])
+    cf = canonical_form(S4, s, on_sets)
+    @test cf isa CanonicalForm
+    @test Bool(GAP.Globals.IsPerm(cf.perm))
+    @test Bool(GAP.Globals.IsSet(cf.image))
+    @test Bool(GAP.Globals.IsPermGroup(cf.aut_group))
+
+    # canonical_form invariant: two conjugate inputs → same canonical image
+    perm = GAP.Globals.PermList(GAP.GapObj([2, 3, 4, 1]))
+    s2_gap = GAP.Globals.OnSets(s, perm)
+    s2 = sort(collect(Int, GAP.gap_to_julia(s2_gap)))
+    cf1 = canonical_form(S4, collect(Int, GAP.gap_to_julia(s)), on_sets)
+    cf2 = canonical_form(S4, s2, on_sets)
+    @test Bool(cf1.image == cf2.image)
+
     # --- automorphism_group ---
     @test_throws ErrorException automorphism_group(nothing)
     aut = automorphism_group(D5)
@@ -81,8 +96,8 @@
     @test Bool(GAP.Globals.IsDigraph(can_D5))
 
     # Two isomorphic digraphs must have the same canonical form
-    perm = GAP.Globals.PermList(GAP.GapObj([2, 3, 4, 5, 1]))
-    D5_shifted = GAP.Globals.OnDigraphs(D5, perm)
+    perm5 = GAP.Globals.PermList(GAP.GapObj([2, 3, 4, 5, 1]))
+    D5_shifted = GAP.Globals.OnDigraphs(D5, perm5)
     @test Bool(canonical_digraph(D5) == canonical_digraph(D5_shifted))
 
     # --- two_closure ---

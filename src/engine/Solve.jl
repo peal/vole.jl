@@ -6,13 +6,13 @@ abstract type AbstractConstraint end
 
 struct StabilizeConstraint <: AbstractConstraint
     obj::Any
-    action::Symbol
+    action::AbstractAction
 end
 
 struct TransportConstraint <: AbstractConstraint
     source::Any
     target::Any
-    action::Symbol
+    action::AbstractAction
 end
 
 struct InGroupConstraint <: AbstractConstraint
@@ -55,61 +55,38 @@ function _gap_list_to_julia(gap_obj)
     Vector{Int}(GAP.gap_to_julia(gap_obj))
 end
 
-function _constraint_to_refiner(c::StabilizeConstraint)
-    obj = c.obj
-    act = c.action
-    if act == :on_points
-        pts = if obj isa Integer
-            [Int(obj)]
-        elseif obj isa AbstractVector
-            _to_int_vec(obj)
-        else
-            [Int(GAP.gap_to_julia(obj))]
-        end
-        SetStabRefiner(sort(pts))
-    elseif act == :on_sets
-        s = _to_int_vec(obj)
-        SetStabRefiner(sort(s))
-    elseif act == :on_tuples
-        t = _to_int_vec(obj)
-        TupleStabRefiner(t)
-    elseif act == :on_sets_sets
-        ss = _to_int_vec_vec(obj)
-        SetSetStabRefiner(ss)
-    elseif act == :on_sets_tuples
-        st = _to_int_vec_vec(obj)
-        SetTupleStabRefiner(st)
-    elseif act == :on_digraphs
-        dg = _to_digraph(obj)
-        DigraphStabRefiner(dg)
+function _stab_refiner(obj, ::OnPoints)
+    pts = if obj isa Integer
+        [Int(obj)]
+    elseif obj isa AbstractVector
+        _to_int_vec(obj)
     else
-        error("Unknown action: $act")
+        [Int(GAP.gap_to_julia(obj))]
     end
+    SetStabRefiner(sort(pts))
 end
+_stab_refiner(obj, ::OnSets)       = SetStabRefiner(sort(_to_int_vec(obj)))
+_stab_refiner(obj, ::OnTuples)     = TupleStabRefiner(_to_int_vec(obj))
+_stab_refiner(obj, ::OnSetsSets)   = SetSetStabRefiner(_to_int_vec_vec(obj))
+_stab_refiner(obj, ::OnSetsTuples) = SetTupleStabRefiner(_to_int_vec_vec(obj))
+_stab_refiner(obj, ::OnDigraphs)   = DigraphStabRefiner(_to_digraph(obj))
 
-function _constraint_to_refiner(c::TransportConstraint)
-    src = c.source; tgt = c.target; act = c.action
-    if act == :on_points
-        # Transport single point s to t: find g with g(s)=t
-        pts = src isa Integer ? [Int(src)] :
-              src isa AbstractVector ? _to_int_vec(src) : [Int(GAP.gap_to_julia(src))]
-        ptt = tgt isa Integer ? [Int(tgt)] :
-              tgt isa AbstractVector ? _to_int_vec(tgt) : [Int(GAP.gap_to_julia(tgt))]
-        TupleTransporterRefiner(pts, ptt)
-    elseif act == :on_sets
-        SetTransporterRefiner(sort(_to_int_vec(src)), sort(_to_int_vec(tgt)))
-    elseif act == :on_tuples
-        TupleTransporterRefiner(_to_int_vec(src), _to_int_vec(tgt))
-    elseif act == :on_sets_sets
-        SetSetTransporterRefiner(_to_int_vec_vec(src), _to_int_vec_vec(tgt))
-    elseif act == :on_sets_tuples
-        SetTupleTransporterRefiner(_to_int_vec_vec(src), _to_int_vec_vec(tgt))
-    elseif act == :on_digraphs
-        DigraphTransporterRefiner(_to_digraph(src), _to_digraph(tgt))
-    else
-        error("Unknown action: $act")
-    end
+_constraint_to_refiner(c::StabilizeConstraint) = _stab_refiner(c.obj, c.action)
+
+function _trans_refiner(src, tgt, ::OnPoints)
+    pts = src isa Integer ? [Int(src)] :
+          src isa AbstractVector ? _to_int_vec(src) : [Int(GAP.gap_to_julia(src))]
+    ptt = tgt isa Integer ? [Int(tgt)] :
+          tgt isa AbstractVector ? _to_int_vec(tgt) : [Int(GAP.gap_to_julia(tgt))]
+    TupleTransporterRefiner(pts, ptt)
 end
+_trans_refiner(src, tgt, ::OnSets)       = SetTransporterRefiner(sort(_to_int_vec(src)), sort(_to_int_vec(tgt)))
+_trans_refiner(src, tgt, ::OnTuples)     = TupleTransporterRefiner(_to_int_vec(src), _to_int_vec(tgt))
+_trans_refiner(src, tgt, ::OnSetsSets)   = SetSetTransporterRefiner(_to_int_vec_vec(src), _to_int_vec_vec(tgt))
+_trans_refiner(src, tgt, ::OnSetsTuples) = SetTupleTransporterRefiner(_to_int_vec_vec(src), _to_int_vec_vec(tgt))
+_trans_refiner(src, tgt, ::OnDigraphs)   = DigraphTransporterRefiner(_to_digraph(src), _to_digraph(tgt))
+
+_constraint_to_refiner(c::TransportConstraint) = _trans_refiner(c.source, c.target, c.action)
 
 _constraint_to_refiner(c::InGroupConstraint)   = GapGroupRefiner(c.gap_group, :in_group)
 _constraint_to_refiner(c::InCosetConstraint)   = GapGroupRefiner(c.gap_coset, :in_coset)
@@ -190,25 +167,23 @@ function _constraint_max_point(c::RefinerConstraint)
     refiner_max_point(c.refiner)
 end
 
-function _obj_max_point(obj, action::Symbol)
-    if action == :on_points
-        obj isa Integer && return Int(obj)
-        # A single-element vector [pt] is also accepted for :on_points
-        obj isa AbstractVector && return isempty(obj) ? 1 : maximum(Int, obj)
-        return Int(GAP.gap_to_julia(obj))
-    elseif action in (:on_sets, :on_tuples)
-        v = _to_int_vec(obj)
-        isempty(v) && return 1
-        return maximum(v)
-    elseif action in (:on_sets_sets, :on_sets_tuples)
-        vv = _to_int_vec_vec(obj)
-        isempty(vv) && return 1
-        return max(1, maximum(isempty(v) ? 0 : maximum(v) for v in vv))
-    elseif action == :on_digraphs
-        dg = _to_digraph(obj)
-        return dg.n
-    end
-    2
+function _obj_max_point(obj, ::OnPoints)
+    obj isa Integer && return Int(obj)
+    obj isa AbstractVector && return isempty(obj) ? 1 : maximum(Int, obj)
+    return Int(GAP.gap_to_julia(obj))
+end
+function _obj_max_point(obj, ::Union{OnSets,OnTuples})
+    v = _to_int_vec(obj)
+    isempty(v) && return 1
+    maximum(v)
+end
+function _obj_max_point(obj, ::Union{OnSetsSets,OnSetsTuples})
+    vv = _to_int_vec_vec(obj)
+    isempty(vv) && return 1
+    max(1, maximum(isempty(v) ? 0 : maximum(v) for v in vv))
+end
+function _obj_max_point(obj, ::OnDigraphs)
+    _to_digraph(obj).n
 end
 
 function _gap_largest_moved_point(gap_obj)

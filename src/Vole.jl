@@ -4,41 +4,66 @@
 A Julia implementation of the Vole backtrack search engine for permutation groups.
 Uses GAP.jl for group construction at the end of search.
 
+## Actions
+`on_points`, `on_sets`, `on_tuples`, `on_sets_sets`, `on_sets_tuples`, `on_digraphs`
+
+## Search functions
+`find_group`, `find_representative`, `find_coset`
+
+## Constraint constructors (also in the `Constraint` submodule)
+`stabilize`, `transport`, `in_group`, `in_coset`, `normalize`, `centralize`,
+`moved_points`, `largest_moved_point`, `is_even`, `is_odd`, `none`
+
+## Wrapper functions
+`stabilizer`, `normalizer`, `centralizer`, `is_conjugate`, `representative_action`,
+`two_closure`, `canonical_perm`, `canonical_image`, `canonical_form`,
+`automorphism_group`, `canonical_digraph`, `digraph_canonical_labelling`,
+`isomorphism_digraphs`, `is_isomorphic_digraph`, `intersect`.
+
 ## Submodules
 - `Constraint`  — Create constraint objects
 - `VoleRefiner` — Create low-level refiner objects
 - `VoleFind`    — Core search interface (group/coset/representative/canonical)
-
-## Wrapper functions
-`stabilizer`, `normalizer`, `centralizer`, `is_conjugate`, `representative_action`,
-`two_closure`, `canonical_perm`, `canonical_image`, `automorphism_group`,
-`canonical_digraph`, `digraph_canonical_labelling`, `isomorphism_digraphs`,
-`is_isomorphic_digraph`, `intersect`.
 """
 module Vole
 
 using GAP
 
-# ─── Action symbol → GAP function ─────────────────────────────────────────────
+# ─── Action types ─────────────────────────────────────────────────────────────
 
-"""Convert a Julia action symbol to the corresponding GAP action function."""
-function _action_to_gap(action::Symbol)
-    if action == :on_points
-        GAP.Globals.OnPoints
-    elseif action == :on_sets
-        GAP.Globals.OnSets
-    elseif action == :on_tuples
-        GAP.Globals.OnTuples
-    elseif action == :on_sets_sets
-        GAP.Globals.OnSetsSets
-    elseif action == :on_sets_tuples
-        GAP.Globals.OnSetsTuples
-    elseif action == :on_digraphs
-        GAP.Globals.OnDigraphs
-    else
-        error("Vole: unknown action :$action")
-    end
-end
+"""
+Abstract type for Vole actions. Use the singleton constants:
+`on_points`, `on_sets`, `on_tuples`, `on_sets_sets`, `on_sets_tuples`, `on_digraphs`.
+"""
+abstract type AbstractAction end
+
+struct OnPoints     <: AbstractAction end
+struct OnSets       <: AbstractAction end
+struct OnTuples     <: AbstractAction end
+struct OnSetsSets   <: AbstractAction end
+struct OnSetsTuples <: AbstractAction end
+struct OnDigraphs   <: AbstractAction end
+
+"""Action singleton: apply permutations to individual points."""
+const on_points      = OnPoints()
+"""Action singleton: apply permutations to sets of points."""
+const on_sets        = OnSets()
+"""Action singleton: apply permutations to tuples (ordered lists) of points."""
+const on_tuples      = OnTuples()
+"""Action singleton: apply permutations to sets of sets."""
+const on_sets_sets   = OnSetsSets()
+"""Action singleton: apply permutations to sets of tuples."""
+const on_sets_tuples = OnSetsTuples()
+"""Action singleton: apply permutations to digraphs (vertex relabelling)."""
+const on_digraphs    = OnDigraphs()
+
+"""Convert a Vole action to the corresponding GAP action function."""
+_action_to_gap(::OnPoints)     = GAP.Globals.OnPoints
+_action_to_gap(::OnSets)       = GAP.Globals.OnSets
+_action_to_gap(::OnTuples)     = GAP.Globals.OnTuples
+_action_to_gap(::OnSetsSets)   = GAP.Globals.OnSetsSets
+_action_to_gap(::OnSetsTuples) = GAP.Globals.OnSetsTuples
+_action_to_gap(::OnDigraphs)   = GAP.Globals.OnDigraphs
 
 # ─── Engine: include order matters (types before methods) ─────────────────────
 
@@ -59,25 +84,92 @@ include("VoleRefiner.jl")
 include("VoleFind.jl")
 include("Wrapper.jl")
 
+# ─── Flat re-exports from Constraint ──────────────────────────────────────────
+# Allow using stabilize(...) directly without the Constraint. prefix.
+
+import .Constraint: stabilize, transport, in_group, in_coset, normalize, centralize,
+                    moved_points, largest_moved_point, is_even, is_odd, none,
+                    in_group_btkit, in_coset_btkit, in_group_gbcon, in_coset_gbcon
+
+# ─── Top-level search aliases (proposal C) ────────────────────────────────────
+
+"""
+    find_group(args...; points=0) → GAP permutation group
+
+Find the group of permutations satisfying all given constraints.
+Alias for `VoleFind.group`.
+"""
+const find_group = VoleFind.group
+
+"""
+    find_representative(args...; points=0) → GAP permutation or nothing
+
+Find a permutation satisfying all given constraints, or `nothing`.
+Alias for `VoleFind.representative`.
+"""
+const find_representative = VoleFind.representative
+
+"""
+    find_coset(args...; points=0) → GAP right coset or nothing
+
+Find the right coset of permutations satisfying all given constraints.
+Alias for `VoleFind.coset`.
+"""
+const find_coset = VoleFind.coset
+
+# ─── Base.intersect extension (proposal B) ────────────────────────────────────
+
+import Base: intersect
+
+"""
+    intersect(permcolls...) → GAP group or coset
+
+Find the intersection of perm groups and/or right cosets.
+Extends `Base.intersect` for GAP permutation groups and cosets.
+"""
+function intersect(permcolls::GAP.GapObj...)
+    isempty(permcolls) &&
+        error("Vole.intersect: at least one perm group or right coset must be given")
+    constraints = [VoleFind._normalise_arg(c) for c in permcolls]
+    vole_group(constraints...)
+end
+
+# Also allow a single vector argument
+function intersect(permcolls::AbstractVector)
+    isempty(permcolls) &&
+        error("Vole.intersect: at least one perm group or right coset must be given")
+    for c in permcolls
+        isnothing(c) && error("Vole.intersect: arguments must not be nothing")
+    end
+    constraints = [VoleFind._normalise_arg(c) for c in permcolls]
+    vole_group(constraints...)
+end
+
 # ─── Exports ──────────────────────────────────────────────────────────────────
 
+# Submodules
 export VoleFind, Constraint, VoleRefiner
 
-# Note: 'intersect' is NOT exported to avoid conflict with Base.intersect.
-# Use Vole.Intersect (uppercase) or import Vole: intersect explicitly.
-export Intersect
-export stabilizer, stabiliser, Stabilizer, Stabiliser
-export normalizer, normaliser, Normalizer, Normaliser
-export centralizer, centraliser, Centralizer, Centraliser
-export is_conjugate, IsConjugate
-export representative_action, RepresentativeAction
-export two_closure, TwoClosure
-export canonical_perm, CanonicalPerm, canonical_image_perm, CanonicalImagePerm
-export canonical_image, CanonicalImage
-export automorphism_group, AutomorphismGroup
-export canonical_digraph, CanonicalDigraph
-export digraph_canonical_labelling, DigraphCanonicalLabelling
-export isomorphism_digraphs, IsomorphismDigraphs
-export is_isomorphic_digraph, IsIsomorphicDigraph
+# Action types and singletons
+export AbstractAction, OnPoints, OnSets, OnTuples, OnSetsSets, OnSetsTuples, OnDigraphs
+export on_points, on_sets, on_tuples, on_sets_sets, on_sets_tuples, on_digraphs
+
+# Top-level search functions
+export find_group, find_representative, find_coset
+
+# Constraint constructors (flattened from Constraint module)
+export stabilize, transport, in_group, in_coset, normalize, centralize
+export moved_points, largest_moved_point, is_even, is_odd, none
+export in_group_btkit, in_coset_btkit, in_group_gbcon, in_coset_gbcon
+
+# Wrapper functions
+export intersect
+export stabilizer, normalizer, centralizer
+export is_conjugate, representative_action
+export two_closure
+export canonical_perm, canonical_image, canonical_form, CanonicalForm
+export automorphism_group
+export canonical_digraph, digraph_canonical_labelling
+export isomorphism_digraphs, is_isomorphic_digraph
 
 end # module Vole

@@ -42,12 +42,17 @@
 
     # --- VoleFind.canonical ---
     @test_throws ErrorException VoleFind.canonical(GAP.Globals.Group(GAP.Globals.One(GAP.Globals.SymmetricGroup(1))))
-    @test_throws ErrorException VoleFind.canonical(nothing, Constraint.stabilize(1))
+    @test_throws ErrorException VoleFind.canonical(nothing, stabilize(1))
 
     S4 = GAP.Globals.SymmetricGroup(4)
     A4 = GAP.Globals.AlternatingGroup(4)
-    ret = VoleFind.canonical(S4, Constraint.normalize(A4))
+    ret = VoleFind.canonical(S4, normalize(A4))
     @test !isnothing(ret.group)
     @test !isnothing(ret.canonical)
     @test GAP.Globals.Order(ret.group) == GAP.Globals.Order(S4)
+
+    # --- Top-level find_* aliases ---
+    @test find_group === VoleFind.group
+    @test find_representative === VoleFind.representative
+    @test find_coset === VoleFind.coset
 end

@@ -663,6 +663,9 @@ function rs_canonical_group(rs::RefinerStore)
         if r isa GapGroupRefiner && r.kind == :in_group
             return r.gap_obj
         end
+        if (r isa GBConInCosetRefiner || r isa BTKitInCosetRefiner) && is_group(r)
+            return r.group
+        end
     end
     nothing
 end
