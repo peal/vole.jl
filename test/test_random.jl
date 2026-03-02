@@ -13,6 +13,8 @@
 #   canonical-setset.tst              — Canonical perm invariance (OnSetsSets)
 #   normaliser.tst                    — Normalizer for all transitive groups deg 2–6
 #   two-closure.tst                   — Two-closure mathematical properties
+#
+# Also: OnPermuted stabilizer, transport, and canonical invariance.
 
 using Random
 
@@ -289,6 +291,63 @@ end
         An = GAP.Globals.AlternatingGroup(n)
         Sn = GAP.Globals.SymmetricGroup(n)
         @test Bool(two_closure(An) == Sn)
+    end
+end
+
+# ─── OnPermuted stabilizer, transport, canonical ──────────────────────────────
+# For Permuted(list, perm) the permutation acts on the INDICES 1..length(list),
+# so list must have exactly LargestMovedPoint(G) elements for GAP compatibility.
+
+"""Random list of `n` integers with values drawn from `1..maxval`."""
+_rand_perm_list(n; maxval = 3) = rand(RNG, 1:maxval, n)
+
+@testset "Stabilizer (OnPermuted) vs GAP" begin
+    for _ in 1:N_TRIALS
+        G    = _rand_group()
+        n    = Int(GAP.gap_to_julia(GAP.Globals.LargestMovedPoint(G)))
+        list = _rand_perm_list(n)
+        vole = stabilizer(G, list, on_permuted)
+        gap  = GAP.Globals.Stabilizer(G, GAP.GapObj(list), GAP.Globals.Permuted)
+        @test Bool(vole == gap)
+    end
+end
+
+@testset "OnPermuted transport representative" begin
+    for _ in 1:N_TRIALS
+        G         = _rand_group()
+        n         = Int(GAP.gap_to_julia(GAP.Globals.LargestMovedPoint(G)))
+        list      = _rand_perm_list(n)
+        p         = GAP.Globals.Random(G)
+        list_gap  = GAP.GapObj(list)
+        list2_gap = GAP.Globals.Permuted(list_gap, p)
+        list2     = Vector{Int}(GAP.gap_to_julia(list2_gap))
+
+        res = find_representative(transport(list, list2, on_permuted), in_group(G))
+
+        @test !isnothing(res)
+        if !isnothing(res)
+            @test Bool(GAP.Globals.Permuted(list_gap, res) == list2_gap)
+        end
+    end
+end
+
+@testset "Canonical perm (OnPermuted) invariance under conjugation" begin
+    for _ in 1:N_TRIALS
+        G         = _rand_group()
+        n         = Int(GAP.gap_to_julia(GAP.Globals.LargestMovedPoint(G)))
+        list      = _rand_perm_list(n)
+        p         = GAP.Globals.Random(G)
+        list_gap  = GAP.GapObj(list)
+        list2_gap = GAP.Globals.Permuted(list_gap, p)
+        list2     = Vector{Int}(GAP.gap_to_julia(list2_gap))
+
+        c1 = canonical_perm(G, list,  on_permuted)
+        c2 = canonical_perm(G, list2, on_permuted)
+
+        @test Bool(c1 in G)
+        @test Bool(c2 in G)
+        @test Bool(GAP.Globals.Permuted(list_gap, c1) ==
+                   GAP.Globals.Permuted(list2_gap, c2))
     end
 end
 
