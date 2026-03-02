@@ -2,15 +2,20 @@ using Documenter, Vole
 
 makedocs(
     sitename = "Vole.jl",
-    format = Documenter.HTML(prettyurls = get(ENV, "CI", nothing) == "true"),
-    modules = [Vole],
+    format = Documenter.HTML(
+        prettyurls = get(ENV, "CI", nothing) == "true",
+        canonical = "https://peal.github.io/Vole.jl/stable",
+    ),
+    modules = [Vole, Vole.Constraint, Vole.VoleFind, Vole.VoleRefiner],
     pages = [
-        "Home" => "index.md",
-        "Interface" => "interface.md",
-        "Wrappers" => "wrapper.md",
+        "Home"        => "index.md",
+        "Interface"   => "interface.md",
+        "Wrappers"    => "wrapper.md",
         "Constraints" => "constraints.md",
-        "Refiners" => "refiners.md",
+        "Refiners"    => "refiners.md",
     ],
+    checkdocs = :exports,
+    warnonly  = true,
 )
 
 deploydocs(

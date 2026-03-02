@@ -1,0 +1,7 @@
+[deps]
+Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
+Vole = "cd721a28-1bc2-4818-a8b0-0ae576eeac5c"
+
+[compat]
+Documenter = "1"
+julia = "1.10"
