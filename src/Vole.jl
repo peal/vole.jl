@@ -5,7 +5,8 @@ A Julia implementation of the Vole backtrack search engine for permutation group
 Uses GAP.jl for group construction at the end of search.
 
 ## Actions
-`on_points`, `on_sets`, `on_tuples`, `on_sets_sets`, `on_sets_tuples`, `on_digraphs`
+`on_points`, `on_sets`, `on_tuples`, `on_sets_sets`, `on_sets_tuples`, `on_digraphs`,
+`on_permuted`
 
 ## Search functions
 `find_group`, `find_representative`, `find_coset`
@@ -33,7 +34,8 @@ using GAP
 
 """
 Abstract type for Vole actions. Use the singleton constants:
-`on_points`, `on_sets`, `on_tuples`, `on_sets_sets`, `on_sets_tuples`, `on_digraphs`.
+`on_points`, `on_sets`, `on_tuples`, `on_sets_sets`, `on_sets_tuples`, `on_digraphs`,
+`on_permuted`.
 """
 abstract type AbstractAction end
 
@@ -43,6 +45,7 @@ struct OnTuples     <: AbstractAction end
 struct OnSetsSets   <: AbstractAction end
 struct OnSetsTuples <: AbstractAction end
 struct OnDigraphs   <: AbstractAction end
+struct OnPermuted   <: AbstractAction end
 
 """Action singleton: apply permutations to individual points."""
 const on_points      = OnPoints()
@@ -56,6 +59,13 @@ const on_sets_sets   = OnSetsSets()
 const on_sets_tuples = OnSetsTuples()
 """Action singleton: apply permutations to digraphs (vertex relabelling)."""
 const on_digraphs    = OnDigraphs()
+"""
+Action singleton: `Permuted(list, perm)`, where `new[i^perm] = list[i]`.
+
+Implemented internally as a tuple of set stabilizers/transporters, one per distinct value
+(indexed in sorted order). The permutation acts on the indices `1..length(list)`.
+"""
+const on_permuted    = OnPermuted()
 
 """Convert a Vole action to the corresponding GAP action function."""
 _action_to_gap(::OnPoints)     = GAP.Globals.OnPoints
@@ -64,6 +74,7 @@ _action_to_gap(::OnTuples)     = GAP.Globals.OnTuples
 _action_to_gap(::OnSetsSets)   = GAP.Globals.OnSetsSets
 _action_to_gap(::OnSetsTuples) = GAP.Globals.OnSetsTuples
 _action_to_gap(::OnDigraphs)   = GAP.Globals.OnDigraphs
+_action_to_gap(::OnPermuted)   = GAP.Globals.Permuted
 
 # ─── Engine: include order matters (types before methods) ─────────────────────
 
@@ -151,8 +162,8 @@ end
 export VoleFind, Constraint, VoleRefiner
 
 # Action types and singletons
-export AbstractAction, OnPoints, OnSets, OnTuples, OnSetsSets, OnSetsTuples, OnDigraphs
-export on_points, on_sets, on_tuples, on_sets_sets, on_sets_tuples, on_digraphs
+export AbstractAction, OnPoints, OnSets, OnTuples, OnSetsSets, OnSetsTuples, OnDigraphs, OnPermuted
+export on_points, on_sets, on_tuples, on_sets_sets, on_sets_tuples, on_digraphs, on_permuted
 
 # Top-level search functions
 export find_group, find_representative, find_coset

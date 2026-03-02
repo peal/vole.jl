@@ -48,3 +48,44 @@
     @test Bool(cf.perm == p_a)
     @test Bool(GAP.Globals.IsPermGroup(cf.aut_group))
 end
+
+@testset "OnPermuted" begin
+    S3 = GAP.Globals.SymmetricGroup(3)
+    S4 = GAP.Globals.SymmetricGroup(4)
+
+    # Stabilizer: [1,2,1] in S3 — only (1 3) fixes it, so order 2
+    stab = stabilizer(S3, [1, 2, 1], on_permuted)
+    @test GAP.Globals.Order(stab) == 2
+
+    # Compare stabilizer to GAP's Stabilizer (list length must equal group degree)
+    for list in [[1,2,1,2], [1,1,2,2], [1,2,3,1], [1,2,3,4]]
+        stab_vole = stabilizer(S4, list, on_permuted)
+        stab_gap  = GAP.Globals.Stabilizer(S4, GAP.GapObj(list), GAP.Globals.Permuted)
+        @test GAP.Globals.Order(stab_vole) == GAP.Globals.Order(stab_gap)
+    end
+
+    # Transport: [1,2,1] → [1,1,2] should succeed
+    rep = VoleFind.representative(transport([1,2,1], [1,1,2], on_permuted), in_group(S3))
+    @test !isnothing(rep)
+    img = collect(Int, GAP.gap_to_julia(GAP.Globals.Permuted(GAP.GapObj([1,2,1]), rep)))
+    @test img == [1,1,2]
+
+    # Transport: different multisets — must fail
+    rep2 = VoleFind.representative(transport([1,2,1], [1,2,2], on_permuted), in_group(S3))
+    @test isnothing(rep2)
+
+    # Canonical perm is deterministic
+    list = [3, 1, 2, 1]
+    p1 = canonical_perm(S4, list, on_permuted)
+    p2 = canonical_perm(S4, list, on_permuted)
+    @test Bool(GAP.Globals.IsPerm(p1))
+    @test Bool(p1 == p2)
+
+    # Canonical image: applying the canonical perm gives the canonical representative,
+    # which must itself have a trivial canonical perm (identity or equivalent)
+    canon_img = collect(Int, GAP.gap_to_julia(GAP.Globals.Permuted(GAP.GapObj(list), p1)))
+    p3 = canonical_perm(S4, canon_img, on_permuted)
+    img1 = collect(Int, GAP.gap_to_julia(GAP.Globals.Permuted(GAP.GapObj(list), p1)))
+    img2 = collect(Int, GAP.gap_to_julia(GAP.Globals.Permuted(GAP.GapObj(canon_img), p3)))
+    @test img1 == img2  # both give the same canonical image
+end

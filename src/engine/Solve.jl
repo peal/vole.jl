@@ -71,6 +71,19 @@ _stab_refiner(obj, ::OnSetsSets)   = SetSetStabRefiner(_to_int_vec_vec(obj))
 _stab_refiner(obj, ::OnSetsTuples) = SetTupleStabRefiner(_to_int_vec_vec(obj))
 _stab_refiner(obj, ::OnDigraphs)   = DigraphStabRefiner(_to_digraph(obj))
 
+# OnPermuted: Permuted(list, perm) where new[i^perm] = list[i].
+# Reduce to a tuple of set stabilizers, one per distinct value (sorted).
+function _permuted_to_tuple_of_sets(obj)
+    x = obj isa AbstractVector ? collect(Int, obj) : Vector{Int}(GAP.gap_to_julia(obj))
+    vals = sort(unique(x))
+    [sort([i for (i, xi) in enumerate(x) if xi == val]) for val in vals]
+end
+
+function _stab_refiner(obj, ::OnPermuted)
+    tos = _permuted_to_tuple_of_sets(obj)
+    AbstractRefiner[SetTransporterRefiner(s, s) for s in tos]
+end
+
 _constraint_to_refiner(c::StabilizeConstraint) = _stab_refiner(c.obj, c.action)
 
 function _trans_refiner(src, tgt, ::OnPoints)
@@ -85,6 +98,14 @@ _trans_refiner(src, tgt, ::OnTuples)     = TupleTransporterRefiner(_to_int_vec(s
 _trans_refiner(src, tgt, ::OnSetsSets)   = SetSetTransporterRefiner(_to_int_vec_vec(src), _to_int_vec_vec(tgt))
 _trans_refiner(src, tgt, ::OnSetsTuples) = SetTupleTransporterRefiner(_to_int_vec_vec(src), _to_int_vec_vec(tgt))
 _trans_refiner(src, tgt, ::OnDigraphs)   = DigraphTransporterRefiner(_to_digraph(src), _to_digraph(tgt))
+function _trans_refiner(src, tgt, ::OnPermuted)
+    x_src = src isa AbstractVector ? collect(Int, src) : Vector{Int}(GAP.gap_to_julia(src))
+    x_tgt = tgt isa AbstractVector ? collect(Int, tgt) : Vector{Int}(GAP.gap_to_julia(tgt))
+    sort(x_src) == sort(x_tgt) || return AbstractRefiner[_AlwaysFailRefiner()]
+    tos_src = _permuted_to_tuple_of_sets(x_src)
+    tos_tgt = _permuted_to_tuple_of_sets(x_tgt)
+    AbstractRefiner[SetTransporterRefiner(s_src, s_tgt) for (s_src, s_tgt) in zip(tos_src, tos_tgt)]
+end
 
 _constraint_to_refiner(c::TransportConstraint) = _trans_refiner(c.source, c.target, c.action)
 
@@ -185,6 +206,10 @@ end
 function _obj_max_point(obj, ::OnDigraphs)
     _to_digraph(obj).n
 end
+function _obj_max_point(obj, ::OnPermuted)
+    obj isa AbstractVector && return max(length(obj), 1)
+    max(Int(GAP.gap_to_julia(GAP.Globals.Length(obj))), 1)
+end
 
 function _gap_largest_moved_point(gap_obj)
     isnothing(gap_obj) && return 2
@@ -242,7 +267,12 @@ function _build_state(constraints, n::Int = 0)
 
     refiners = AbstractRefiner[first_refiner]
     for c in constraints
-        push!(refiners, _constraint_to_refiner(c))
+        r = _constraint_to_refiner(c)
+        if r isa AbstractVector
+            append!(refiners, r)
+        else
+            push!(refiners, r)
+        end
     end
 
     ds   = DomainState(n)
