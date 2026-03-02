@@ -1,89 +1,83 @@
-# Vole.jl: Backtrack search in permutation groups with graphs
-# A Julia package by Mun See Chang, Christopher Jefferson, and Wilf A. Wilson.
-#
-# SPDX-License-Identifier: MPL-2.0
-#
-# Based on the Vole GAP package: https://github.com/peal/vole
+"""
+    Vole
 
+A Julia implementation of the Vole backtrack search engine for permutation groups.
+Uses GAP.jl for group construction at the end of search.
+
+## Submodules
+- `Constraint`  — Create constraint objects
+- `VoleRefiner` — Create low-level refiner objects
+- `VoleFind`    — Core search interface (group/coset/representative/canonical)
+
+## Wrapper functions
+`stabilizer`, `normalizer`, `centralizer`, `is_conjugate`, `representative_action`,
+`two_closure`, `canonical_perm`, `canonical_image`, `automorphism_group`,
+`canonical_digraph`, `digraph_canonical_labelling`, `isomorphism_digraphs`,
+`is_isomorphic_digraph`, `intersect`.
+"""
 module Vole
 
 using GAP
-using JSON3
 
-# -------------------------------------------------------------------------
-# Core internal types (defined here so submodules can import them)
-# -------------------------------------------------------------------------
+# ─── Action symbol → GAP function ─────────────────────────────────────────────
 
-"""
-    _VoleRefiner
-
-Internal representation of a Vole refiner: a constraint pre-processed into
-the JSON format the Rust engine expects, with metadata for bounds computation.
-"""
-struct _VoleRefiner
-    con::Dict{String,Any}           # JSON-serialisable constraint for Rust
-    largest_required_point::Int     # min n s.t. search in Sym([1..n]) suffices
-    largest_moved_point::Union{Int,Nothing}  # upper bound on n (nothing = ∞)
-    is_group_constraint::Bool       # true iff represents a group (not coset)
-end
-
-"""
-    _GapGroupRefiner
-
-A refiner backed by a GAP group that requires GAP callbacks from the Rust engine.
-Used for groups that cannot be handled purely by the Rust engine (non-symmetric).
-"""
-struct _GapGroupRefiner
-    gap_obj::Any         # The GAP group/permutation object
-    con::Dict{String,Any}
-    largest_required_point::Int
-    largest_moved_point::Union{Int,Nothing}
-    is_group_constraint::Bool
-end
-
-# Treat _GapGroupRefiner like a _VoleRefiner for dispatch purposes
-_refiner_con(r::_VoleRefiner) = r.con
-_refiner_con(r::_GapGroupRefiner) = r.con
-_refiner_lrp(r::_VoleRefiner) = r.largest_required_point
-_refiner_lrp(r::_GapGroupRefiner) = r.largest_required_point
-_refiner_lmp(r::_VoleRefiner) = r.largest_moved_point
-_refiner_lmp(r::_GapGroupRefiner) = r.largest_moved_point
-_refiner_is_group(r::_VoleRefiner) = r.is_group_constraint
-_refiner_is_group(r::_GapGroupRefiner) = r.is_group_constraint
-
-const _AnyRefiner = Union{_VoleRefiner, _GapGroupRefiner}
-
-# -------------------------------------------------------------------------
-# Include submodules and helpers in dependency order
-# -------------------------------------------------------------------------
-
-include("Constraint.jl")      # module Constraint — pure data constructors
-include("VoleRefiner.jl")     # module VoleRefiner — refiner constructors
-include("internal/util.jl")   # _get_bounds, _process_constraints, etc.
-include("internal/comms.jl")  # _vole_call, _solve, etc.
-include("VoleFind.jl")        # module VoleFind — native interface
-include("Wrapper.jl")         # top-level Vole.xxx functions
-
-# -------------------------------------------------------------------------
-# Exports
-# -------------------------------------------------------------------------
-
-export VoleFind, Constraint, VoleRefiner
-export intersect, stabilizer, stabiliser, normalizer, normaliser
-export centralizer, centraliser, is_conjugate, representative_action
-export two_closure, canonical_perm, canonical_image
-export automorphism_group, canonical_digraph, digraph_canonical_labelling
-export isomorphism_digraphs, is_isomorphic_digraph
-
-# -------------------------------------------------------------------------
-# Initialisation
-# -------------------------------------------------------------------------
-
-function __init__()
-    binary = _find_vole_binary()
-    if isnothing(binary)
-        @warn "Vole Rust binary not found. Run `using Pkg; Pkg.build(\"Vole\")` to build it."
+"""Convert a Julia action symbol to the corresponding GAP action function."""
+function _action_to_gap(action::Symbol)
+    if action == :on_points
+        GAP.Globals.OnPoints
+    elseif action == :on_sets
+        GAP.Globals.OnSets
+    elseif action == :on_tuples
+        GAP.Globals.OnTuples
+    elseif action == :on_sets_sets
+        GAP.Globals.OnSetsSets
+    elseif action == :on_sets_tuples
+        GAP.Globals.OnSetsTuples
+    elseif action == :on_digraphs
+        GAP.Globals.OnDigraphs
+    else
+        error("Vole: unknown action :$action")
     end
 end
+
+# ─── Engine: include order matters (types before methods) ─────────────────────
+
+include("engine/Trace.jl")      # TraceEvent, Tracer
+include("engine/Partition.jl")  # PartitionStack (uses Tracer)
+include("engine/Digraph.jl")    # Digraph, DigraphStack
+include("engine/Refiners.jl")   # AbstractRefiner, DomainState, all refiners
+include("engine/Solutions.jl")   # UnionFind, Solutions
+include("engine/Search.jl")      # SearchState, backtrack search
+include("engine/StabTree.jl")    # STNode, StabTree, orbital graphs
+include("engine/InCosetSimple.jl") # BTKitInCosetRefiner, GBConInCosetRefiner
+include("engine/Solve.jl")       # Constraint types, top-level solve
+
+# ─── API modules ──────────────────────────────────────────────────────────────
+
+include("Constraint.jl")
+include("VoleRefiner.jl")
+include("VoleFind.jl")
+include("Wrapper.jl")
+
+# ─── Exports ──────────────────────────────────────────────────────────────────
+
+export VoleFind, Constraint, VoleRefiner
+
+# Note: 'intersect' is NOT exported to avoid conflict with Base.intersect.
+# Use Vole.Intersect (uppercase) or import Vole: intersect explicitly.
+export Intersect
+export stabilizer, stabiliser, Stabilizer, Stabiliser
+export normalizer, normaliser, Normalizer, Normaliser
+export centralizer, centraliser, Centralizer, Centraliser
+export is_conjugate, IsConjugate
+export representative_action, RepresentativeAction
+export two_closure, TwoClosure
+export canonical_perm, CanonicalPerm, canonical_image_perm, CanonicalImagePerm
+export canonical_image, CanonicalImage
+export automorphism_group, AutomorphismGroup
+export canonical_digraph, CanonicalDigraph
+export digraph_canonical_labelling, DigraphCanonicalLabelling
+export isomorphism_digraphs, IsomorphismDigraphs
+export is_isomorphic_digraph, IsIsomorphicDigraph
 
 end # module Vole

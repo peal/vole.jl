@@ -16,4 +16,5 @@ GAP.Packages.load("digraphs")
     include("test_intersection.jl")
     include("test_normalizer.jl")
     include("test_algorithms.jl")
+    include("test_random.jl")
 end

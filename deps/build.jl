@@ -1,8 +1,6 @@
 # Build script for Vole.jl: compiles the Rust backend
 # This runs automatically when you call `Pkg.build("Vole")`
 
-using Pkg.Artifacts
-
 rust_dir = joinpath(dirname(@__DIR__), "rust")
 
 if !isdir(rust_dir)

@@ -105,7 +105,7 @@ abstract type AbstractRefiner end
 refine_begin!(r::AbstractRefiner, ds::DomainState, side::Side)          = true
 refine_fixed_points!(r::AbstractRefiner, ds::DomainState, side::Side)   = true
 refine_changed_cells!(r::AbstractRefiner, ds::DomainState, side::Side)  = true
-solution_found!(r::AbstractRefiner, perm::Vector{Int})                  = nothing
+solution_found!(r::AbstractRefiner, perm)                               = nothing
 snapshot_rbase!(r::AbstractRefiner, ds::DomainState)                    = nothing
 refiner_save_state!(r::AbstractRefiner)                                  = nothing
 refiner_restore_state!(r::AbstractRefiner)                               = nothing
@@ -120,26 +120,8 @@ refiner_state_depth(r::AbstractRefiner)                                  = 0
 
 # ─── Parity helpers ──────────────────────────────────────────────────────────
 
-"""Compute the sign (+1 or -1) of a permutation given as a 1-indexed vector."""
-function _perm_sign(perm::Vector{Int})
-    n = length(perm)
-    visited = falses(n)
-    sign = 1
-    for i in 1:n
-        if !visited[i]
-            cycle_len = 0
-            j = i
-            while !visited[j]
-                visited[j] = true
-                j = perm[j]
-                cycle_len += 1
-            end
-            # A k-cycle contributes (-1)^(k-1)
-            iseven(cycle_len) && (sign = -sign)
-        end
-    end
-    sign
-end
+"""Compute the sign (+1 or -1) of a GAP permutation."""
+_perm_sign(perm) = Int(GAP.gap_to_julia(GAP.Globals.SignPerm(perm)))
 
 # ─── ParityRefiner ────────────────────────────────────────────────────────────
 
@@ -150,11 +132,11 @@ end
 
 name(r::ParityRefiner) = r.is_even ? "IsEven" : "IsOdd"
 is_group(r::ParityRefiner) = r.is_even  # Alt(n) is a group; odd perms are a coset
-function check(r::ParityRefiner, perm::Vector{Int})
+function check(r::ParityRefiner, perm)
     s = _perm_sign(perm)
     r.is_even ? (s == 1) : (s == -1)
 end
-any_image(::ParityRefiner, perm::Vector{Int}, ::Side) = nothing
+any_image(::ParityRefiner, perm, ::Side) = nothing
 any_compare(::ParityRefiner, l, r2) = 0
 refine_begin!(::ParityRefiner, ::DomainState, ::Side) = true  # no partition splitting
 
@@ -169,11 +151,11 @@ end
 name(r::InSymmetricGrpRefiner)  = "InSymmetricGroup($(r.set))"
 is_group(r::InSymmetricGrpRefiner) = true
 
-function check(r::InSymmetricGrpRefiner, perm::Vector{Int})
+function check(r::InSymmetricGrpRefiner, perm)
     s = Set(r.set)
-    n = length(perm)
-    for i in 1:n
-        pi = perm[i]
+    lmp = Int(GAP.gap_to_julia(GAP.Globals.LargestMovedPoint(perm)))
+    for i in 1:lmp
+        pi = _apply_perm(perm, i)
         if i in s
             (pi in s) || return false
         else
@@ -183,7 +165,7 @@ function check(r::InSymmetricGrpRefiner, perm::Vector{Int})
     true
 end
 
-function any_image(r::InSymmetricGrpRefiner, perm::Vector{Int}, ::Side)
+function any_image(r::InSymmetricGrpRefiner, perm, ::Side)
     sort!([_apply_perm(perm, x) for x in r.set])
 end
 any_compare(::InSymmetricGrpRefiner, l, r2) = l < r2 ? -1 : l > r2 ? 1 : 0
@@ -206,12 +188,12 @@ name(r::SetTransporterRefiner) = is_group(r) ? "SetStab($(r.set_l))" :
                                                 "SetTransporter($(r.set_l)→$(r.set_r))"
 is_group(r::SetTransporterRefiner) = r.set_l === r.set_r || r.set_l == r.set_r
 
-function check(r::SetTransporterRefiner, perm::Vector{Int})
+function check(r::SetTransporterRefiner, perm)
     s_r = Set(r.set_r)
     all((_apply_perm(perm, x) in s_r) for x in r.set_l)
 end
 
-function any_image(r::SetTransporterRefiner, perm::Vector{Int}, side::Side)
+function any_image(r::SetTransporterRefiner, perm, side::Side)
     s = side == Left ? r.set_l : r.set_r
     sort!([_apply_perm(perm, x) for x in s])
 end
@@ -244,12 +226,12 @@ name(r::TupleTransporterRefiner) = is_group(r) ? "TupleStab($(r.tuple_l))" :
                                                    "TupleTransporter($(r.tuple_l)→$(r.tuple_r))"
 is_group(r::TupleTransporterRefiner) = r.tuple_l == r.tuple_r
 
-function check(r::TupleTransporterRefiner, perm::Vector{Int})
+function check(r::TupleTransporterRefiner, perm)
     length(r.tuple_l) == length(r.tuple_r) || return false
     all(_apply_perm(perm, r.tuple_l[i]) == r.tuple_r[i] for i in eachindex(r.tuple_l))
 end
 
-function any_image(r::TupleTransporterRefiner, perm::Vector{Int}, side::Side)
+function any_image(r::TupleTransporterRefiner, perm, side::Side)
     t = side == Left ? r.tuple_l : r.tuple_r
     [_apply_perm(perm, x) for x in t]
 end
@@ -279,14 +261,14 @@ end
 name(r::SetSetTransporterRefiner) = is_group(r) ? "SetSetStab" : "SetSetTransporter"
 is_group(r::SetSetTransporterRefiner) = r.ss_l == r.ss_r
 
-function check(r::SetSetTransporterRefiner, perm::Vector{Int})
+function check(r::SetSetTransporterRefiner, perm)
     length(r.ss_l) == length(r.ss_r) || return false
     img   = Set([sort([_apply_perm(perm, x) for x in s]) for s in r.ss_l])
     img_r = Set([sort(s) for s in r.ss_r])
     img == img_r
 end
 
-function any_image(r::SetSetTransporterRefiner, perm::Vector{Int}, side::Side)
+function any_image(r::SetSetTransporterRefiner, perm, side::Side)
     ss = side == Left ? r.ss_l : r.ss_r
     sorted_ss = sort!([sort!([_apply_perm(perm, x) for x in s]) for s in ss])
     sorted_ss
@@ -329,14 +311,14 @@ _sort_by_lex(st) = sort(st)
 name(r::SetTupleTransporterRefiner) = is_group(r) ? "SetTupleStab" : "SetTupleTransporter"
 is_group(r::SetTupleTransporterRefiner) = r.st_l == r.st_r
 
-function check(r::SetTupleTransporterRefiner, perm::Vector{Int})
+function check(r::SetTupleTransporterRefiner, perm)
     length(r.st_l) == length(r.st_r) || return false
     img = Set([([_apply_perm(perm, x) for x in t]) for t in r.st_l])
     img_r = Set(r.st_r)
     img == img_r
 end
 
-function any_image(r::SetTupleTransporterRefiner, perm::Vector{Int}, side::Side)
+function any_image(r::SetTupleTransporterRefiner, perm, side::Side)
     st = side == Left ? r.st_l : r.st_r
     sort!([[_apply_perm(perm, x) for x in t] for t in st])
 end
@@ -388,7 +370,7 @@ DigraphStabRefiner(dg::Digraph) = DigraphTransporterRefiner(dg, dg)
 name(r::DigraphTransporterRefiner) = is_group(r) ? "DigraphStab" : "DigraphTransporter"
 is_group(r::DigraphTransporterRefiner) = r.dg_l === r.dg_r || r.dg_l == r.dg_r
 
-function check(r::DigraphTransporterRefiner, perm::Vector{Int})
+function check(r::DigraphTransporterRefiner, perm)
     # Check that perm maps dg_l to dg_r
     for i in 1:r.dg_l.n
         i_img = _apply_perm(perm, i)
@@ -400,7 +382,7 @@ function check(r::DigraphTransporterRefiner, perm::Vector{Int})
     true
 end
 
-function any_image(r::DigraphTransporterRefiner, perm::Vector{Int}, side::Side)
+function any_image(r::DigraphTransporterRefiner, perm, side::Side)
     dg = side == Left ? r.dg_l : r.dg_r
     digraph_apply_perm(dg, perm)
 end
@@ -416,9 +398,6 @@ end
 #
 # Handles in_group / in_coset / normalize / centralize constraints via direct
 # GAP.jl in-process calls (no subprocess spawning).
-
-# Convert Julia perm vector to GAP permutation object
-_to_gap_perm(perm::Vector{Int}) = GAP.Globals.PermList(GAP.GapObj(perm))
 
 # Compute orbit labels: labels[pt] = orbit index for G acting on 1..n.
 # Uses a pure-Julia BFS from generators so it works for any GAP group type.
@@ -487,18 +466,17 @@ GapGroupRefiner(gap_obj, kind::Symbol) = GapGroupRefiner(kind, gap_obj, 0)
 name(r::GapGroupRefiner)     = "GapGroup($(r.kind))"
 is_group(r::GapGroupRefiner) = r.kind != :in_coset
 
-function check(r::GapGroupRefiner, perm::Vector{Int})
-    gap_perm = _to_gap_perm(perm)
+function check(r::GapGroupRefiner, perm)
     if r.kind == :in_group || r.kind == :in_coset
-        Bool(gap_perm in r.gap_obj)
+        Bool(perm in r.gap_obj)
     elseif r.kind == :normalize
-        Bool(GAP.Globals.ConjugateSubgroup(r.gap_obj, gap_perm) == r.gap_obj)
+        Bool(GAP.Globals.ConjugateSubgroup(r.gap_obj, perm) == r.gap_obj)
     elseif r.kind == :centralize
         if Bool(GAP.Globals.IsGroup(r.gap_obj))
-            all(Bool(gen ^ gap_perm == gen)
+            all(Bool(gen ^ perm == gen)
                 for gen in GAP.Globals.GeneratorsOfGroup(r.gap_obj))
         else
-            Bool(r.gap_obj ^ gap_perm == r.gap_obj)
+            Bool(r.gap_obj ^ perm == r.gap_obj)
         end
     else
         true
@@ -530,8 +508,8 @@ function refine_begin!(r::GapGroupRefiner, ds::DomainState, side::Side)
     true
 end
 
-any_image(r::GapGroupRefiner, perm::Vector{Int}, ::Side) = perm
-any_compare(::GapGroupRefiner, l, r2) = l == r2 ? 0 : l < r2 ? -1 : 1
+any_image(r::GapGroupRefiner, perm, ::Side) = nothing
+any_compare(::GapGroupRefiner, ::Any, ::Any) = 0
 refiner_save_state!(r::GapGroupRefiner)    = (r.depth += 1)
 refiner_restore_state!(r::GapGroupRefiner) = (r.depth -= 1)
 refiner_state_depth(r::GapGroupRefiner)    = r.depth
@@ -632,7 +610,7 @@ function rs_do_refine!(rs::RefinerStore, ds::DomainState, side::Side)
     end
 end
 
-function rs_check_all(rs::RefinerStore, perm::Vector{Int})
+function rs_check_all(rs::RefinerStore, perm)
     all(check(r, perm) for r in rs.refiners)
 end
 
@@ -663,12 +641,12 @@ end
 state_depth(rs::RefinerStore) = rs.depth
 
 """Get canonical images (skip first refiner, which is the in-group)."""
-function rs_canonical_images(rs::RefinerStore, perm::Vector{Int})
+function rs_canonical_images(rs::RefinerStore, perm)
     Any[any_image(r, perm, Left) for r in Iterators.drop(rs.refiners, 1)]
 end
 
 """Check if perm gives a strictly smaller canonical image than `prev`."""
-function rs_smaller_canonical_image(rs::RefinerStore, perm::Vector{Int}, prev)
+function rs_smaller_canonical_image(rs::RefinerStore, perm, prev)
     img = rs_canonical_images(rs, perm)
     for (i, r) in enumerate(Iterators.drop(rs.refiners, 1))
         cmp = any_compare(r, img[i], prev[i])
@@ -679,28 +657,18 @@ function rs_smaller_canonical_image(rs::RefinerStore, perm::Vector{Int}, prev)
     nothing  # identical — not strictly smaller
 end
 
+"""Get the GAP group for canonical image computation (the :in_group constraint, or nothing)."""
+function rs_canonical_group(rs::RefinerStore)
+    for r in rs.refiners
+        if r isa GapGroupRefiner && r.kind == :in_group
+            return r.gap_obj
+        end
+    end
+    nothing
+end
+
 # ─── Permutation helpers ─────────────────────────────────────────────────────
 
-"""Apply perm (1-indexed, may be shorter than domain) to point x."""
-@inline function _apply_perm(perm::Vector{Int}, x::Int)
-    x <= length(perm) ? perm[x] : x
-end
-
-"""Identity permutation of size n."""
-@inline _id_perm(n::Int) = collect(1:n)
-
-"""Compose permutations: (f ∘ g)(x) = f(g(x))."""
-function _compose_perm(f::Vector{Int}, g::Vector{Int})
-    n = max(length(f), length(g))
-    [_apply_perm(f, _apply_perm(g, x)) for x in 1:n]
-end
-
-"""Inverse permutation."""
-function _inv_perm(p::Vector{Int})
-    n = length(p)
-    inv = collect(1:n)
-    for (i, v) in enumerate(p)
-        inv[v] = i
-    end
-    inv
-end
+"""Apply a GAP permutation to point x."""
+@inline _apply_perm(perm, x::Int) =
+    Int(GAP.gap_to_julia(GAP.Globals.OnPoints(x, perm)))

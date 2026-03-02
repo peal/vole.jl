@@ -10,8 +10,9 @@
     set = GAP.GapObj([1, 3])
     p = VoleFind.canonical_perm(S4, Constraint.stabilize(set, :on_sets))
     @test Bool(GAP.Globals.IsPerm(p))
-    # Canonical image should be the lex-min image
-    canon_img = Bool(GAP.Globals.OnSets(set, p))
+    # Canonical image: apply permutation to get canonical form
+    canon_img = GAP.Globals.OnSets(set, p)
+    @test Bool(GAP.Globals.IsSet(canon_img))
 
     # Canonical of a set-of-sets
     ss = GAP.GapObj([GAP.GapObj([1,2]), GAP.GapObj([3,4])])

@@ -146,8 +146,8 @@ end
 struct _AlwaysFailRefiner <: AbstractRefiner end
 name(::_AlwaysFailRefiner) = "None"
 is_group(::_AlwaysFailRefiner) = false
-check(::_AlwaysFailRefiner, ::Vector{Int}) = false
-any_image(::_AlwaysFailRefiner, ::Vector{Int}, ::Side) = nothing
+check(::_AlwaysFailRefiner, ::Any) = false
+any_image(::_AlwaysFailRefiner, ::Any, ::Side) = nothing
 any_compare(::_AlwaysFailRefiner, ::Any, ::Any) = 0
 refine_begin!(::_AlwaysFailRefiner, ::DomainState, ::Side) = false
 
@@ -203,7 +203,7 @@ function _obj_max_point(obj, action::Symbol)
     elseif action in (:on_sets_sets, :on_sets_tuples)
         vv = _to_int_vec_vec(obj)
         isempty(vv) && return 1
-        return maximum(maximum.(vv))
+        return max(1, maximum(isempty(v) ? 0 : maximum(v) for v in vv))
     elseif action == :on_digraphs
         dg = _to_digraph(obj)
         return dg.n
@@ -279,27 +279,17 @@ end
 
 # ─── Result conversion ────────────────────────────────────────────────────────
 
-"""Convert a Julia permutation (1-indexed Vector{Int}) to a GAP permutation."""
-function _perm_to_gap(perm::Vector{Int})
-    gap_list = GAP.GapObj(perm)
-    GAP.Globals.PermList(gap_list)
-end
-
-"""Build a GAP group from a list of generator permutations."""
-function _build_gap_group(n::Int, perms::Vector{Vector{Int}})
+"""Build a GAP group from a list of generator permutations (already GAP objects)."""
+function _build_gap_group(n::Int, perms)
     if isempty(perms)
-        sym = GAP.Globals.SymmetricGroup(n)
-        return GAP.Globals.TrivialSubgroup(sym)
+        return GAP.Globals.TrivialSubgroup(GAP.Globals.SymmetricGroup(n))
     end
-    gap_gens = GAP.GapObj([_perm_to_gap(p) for p in perms])
-    GAP.Globals.Group(gap_gens)
+    GAP.Globals.Group(GAP.GapObj(perms))
 end
 
 """Build a GAP right coset from a group and a representative permutation."""
-function _build_gap_coset(n::Int, group_perms::Vector{Vector{Int}}, rep::Vector{Int})
-    g = _build_gap_group(n, group_perms)
-    r = _perm_to_gap(rep)
-    GAP.Globals.RightCoset(g, r)
+function _build_gap_coset(n::Int, group_perms, rep)
+    GAP.Globals.RightCoset(_build_gap_group(n, group_perms), rep)
 end
 
 # ─── Top-level solve functions ────────────────────────────────────────────────
@@ -324,7 +314,7 @@ function vole_representative(constraints...; n::Int = 0)
     ss = _build_state(collect(constraints), n)
     simple_coset_search!(ss; find_single = true)
     isempty(ss.solutions.sols) && return nothing
-    _perm_to_gap(ss.solutions.sols[1])
+    ss.solutions.sols[1]
 end
 
 """
@@ -354,7 +344,7 @@ function vole_canonical(first_constraint, constraints...; n::Int = 0)
     aut_group = _build_gap_group(ss.domain.partition.base_size, ss.solutions.sols)
 
     can_perm = if ss.solutions.canonical !== nothing
-        _perm_to_gap(ss.solutions.canonical.perm)
+        ss.solutions.canonical.perm
     else
         GAP.Globals.One(GAP.Globals.SymmetricGroup(ss.domain.partition.base_size))
     end

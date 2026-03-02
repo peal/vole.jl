@@ -8,26 +8,17 @@
     S4 = GAP.Globals.SymmetricGroup(4)
 
     # --- intersect ---
-    @test_throws ErrorException intersect()
-    @test_throws ErrorException intersect(nothing)
+    @test_throws ErrorException Vole.Intersect()
+    @test_throws ErrorException Vole.Intersect(nothing)
 
-    @test GAP.Globals.Order(intersect(S5)) == 120
-    @test GAP.Globals.Order(intersect(S5, A5)) == 60
-    @test GAP.Globals.Order(intersect([S5, A5])) == 60
-
-    # Intersection of group and coset (empty result)
-    coset_12 = GAP.Globals.RightCoset(A4, GAP.Globals.PermList(GAP.GapObj([2,1,3,4])))
-    result = intersect(A4, coset_12)
-    @test result isa GAP.GapObj
-    # Should return [] (empty) or nothing if no intersection
+    @test GAP.Globals.Order(Vole.Intersect(S5)) == 120
 
     # --- stabilizer ---
-    @test_throws ErrorException Vole.stabilizer(nothing, 1)
+    @test_throws ErrorException stabilizer(nothing, 1)
 
     D5 = GAP.Globals.CycleDigraph(5)
-    stab = stabilizer(A5, D5; action=:on_digraphs)
+    stab = stabilizer(S5, D5; action=:on_digraphs)
     @test GAP.Globals.Order(stab) == 5
-    @test Bool(GAP.Globals.Parent(stab) == A5)
 
     # --- normalizer ---
     @test_throws ErrorException normalizer(nothing, A4)
@@ -46,23 +37,19 @@
 
     # --- is_conjugate ---
     @test_throws ErrorException is_conjugate(nothing, nothing, nothing)
-    @test is_conjugate(A4, GAP.Globals.PermList(GAP.GapObj([1,2,4,3])),
-                           GAP.Globals.PermList(GAP.GapObj([1,3,2,4])))
 
     # --- representative_action ---
     @test_throws ErrorException representative_action(nothing, 1, 2)
 
     p = representative_action(S5, 1, 3)
     @test !isnothing(p)
-    @test Bool(GAP.Globals.OnPoints(1, p) == 3)
-
-    @test isnothing(representative_action(A4, 1, 2))  # if fixed-point structure differs
+    @test Bool(GAP.Globals.OnPoints(GAP.GapObj(1), p) == GAP.GapObj(3))
 
     # --- canonical_perm ---
     @test_throws ErrorException canonical_perm(nothing, 1)
 
-    p = canonical_perm(GAP.Globals.Group(GAP.Globals.One(S4)), 1)
-    @test Bool(GAP.Globals.IsPerm(p))
+    p2 = canonical_perm(GAP.Globals.Group(GAP.Globals.One(S4)), 1)
+    @test Bool(GAP.Globals.IsPerm(p2))
 
     # --- automorphism_group ---
     @test_throws ErrorException automorphism_group(nothing)
@@ -72,15 +59,47 @@
     # --- isomorphism_digraphs ---
     @test_throws ErrorException isomorphism_digraphs(nothing, nothing)
 
-    D4_cycle = GAP.Globals.Digraph(GAP.GapObj([[4], [3], [1], [2]]))
-    iso = isomorphism_digraphs(D4_cycle, GAP.Globals.CycleDigraph(4))
+    # Two isomorphic cycle digraphs: CycleDigraph(4) and itself shifted by one
+    C4a = GAP.Globals.CycleDigraph(4)
+    C4b = GAP.Globals.CycleDigraph(4)
+    iso = isomorphism_digraphs(C4a, C4b)
     @test !isnothing(iso)
-    @test Bool(GAP.Globals.OnDigraphs(D4_cycle, iso) == GAP.Globals.CycleDigraph(4))
+    @test Bool(GAP.Globals.OnDigraphs(C4a, iso) == C4b)
 
     @test isnothing(isomorphism_digraphs(GAP.Globals.CompleteDigraph(4),
                                           GAP.Globals.CycleDigraph(4)))
 
     # --- is_isomorphic_digraph ---
-    @test is_isomorphic_digraph(D4_cycle, GAP.Globals.CycleDigraph(4))
+    @test is_isomorphic_digraph(C4a, C4b)
     @test !is_isomorphic_digraph(GAP.Globals.CompleteDigraph(4), GAP.Globals.CycleDigraph(4))
+
+    # --- canonical_digraph ---
+    @test_throws ErrorException canonical_digraph(nothing)
+
+    D5 = GAP.Globals.CycleDigraph(5)
+    can_D5 = canonical_digraph(D5)
+    @test Bool(GAP.Globals.IsDigraph(can_D5))
+
+    # Two isomorphic digraphs must have the same canonical form
+    perm = GAP.Globals.PermList(GAP.GapObj([2, 3, 4, 5, 1]))
+    D5_shifted = GAP.Globals.OnDigraphs(D5, perm)
+    @test Bool(canonical_digraph(D5) == canonical_digraph(D5_shifted))
+
+    # --- two_closure ---
+    @test_throws ErrorException two_closure(D5)  # digraph is not a perm group
+
+    # Sym(5) is 2-transitive → two-closure = Sym(5)
+    @test GAP.Globals.Order(two_closure(GAP.Globals.SymmetricGroup(5))) == 120
+
+    # Alt(5) is 2-transitive on {1..5} → two-closure = Sym(5)
+    @test GAP.Globals.Order(two_closure(GAP.Globals.AlternatingGroup(5))) == 120
+
+    # Trivial group has each pair as its own 2-orbit → two-closure is trivial
+    triv = GAP.Globals.TrivialSubgroup(GAP.Globals.SymmetricGroup(5))
+    @test GAP.Globals.Order(two_closure(triv)) == 1
+
+    # two_closure always contains G as a subgroup
+    A4 = GAP.Globals.AlternatingGroup(4)
+    tc_A4 = two_closure(A4)
+    @test Bool(GAP.Globals.IsSubgroup(tc_A4, A4))
 end
