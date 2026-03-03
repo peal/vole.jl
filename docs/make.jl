@@ -9,8 +9,9 @@ makedocs(
     modules = [Vole, Vole.Constraint, Vole.VoleFind, Vole.VoleRefiner],
     pages = [
         "Home"        => "index.md",
-        "Interface"   => "interface.md",
+        "Tutorial"    => "tutorial.md",
         "Wrappers"    => "wrapper.md",
+        "Interface"   => "interface.md",
         "Constraints" => "constraints.md",
         "Refiners"    => "refiners.md",
     ],
